@@ -21,6 +21,19 @@ needed, and choose the final findings.
    is clear, or several are plausible, ask me for the path instead of guessing.
    Do not rebuild the index, alter the corpus, change the profile's interests,
    or modify `used_finds.csv` while retrieving candidates.
+   For a full edition, before any index access (including
+   `check-publication-access`), start
+   `python taira_search.py hold-edition-index-lock --db INDEX_PATH`
+   in a separate interactive session with stdin open. Wait for
+   `INDEX_LOCK_ACQUIRED`, keep the session ID, and run the other commands
+   separately against the same index. Before and after each local stage,
+   send `status` plus a newline to that session and wait for a fresh
+   `INDEX_LOCK_HELD`. After a successful render, send `finish` plus a newline
+   and check for exit code 0. Close the session if the edition is cancelled.
+   If acquisition fails, the runner cannot keep a controllable session, or
+   the session stops responding, stop the edition and report the cause.
+   If registration already succeeded, use the existing recovery procedure
+   with the registered manifest.
 4. Run `taira_search.py research-findings --preview` once for the batch, saving
    the lossless result under `work/research/`. The command also saves a smaller
    `*.editorial.json` beside it. Do not use `--json` to print the payload in the

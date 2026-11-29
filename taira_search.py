@@ -712,6 +712,24 @@ def delete_missing_index_files(
         connection.close()
 
 
+def hold_edition_index_lock(db_path: Path) -> None:
+    """Hold the writer lock for as long as the caller keeps the session alive."""
+    db_path = db_path.expanduser().resolve()
+    with index_writer_lock(db_path):
+        if not db_path.is_file():
+            raise RuntimeError(f"Индекс не найден: {db_path}")
+        print("INDEX_LOCK_ACQUIRED", flush=True)
+        for line in sys.stdin:
+            command = line.strip()
+            if command == "finish":
+                return
+            if command == "status":
+                print("INDEX_LOCK_HELD", flush=True)
+            elif command:
+                raise RuntimeError(f"Неизвестная команда управления блокировкой: {command}")
+        raise RuntimeError("Канал управления закрыт; блокировка выпуска освобождена.")
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Локальный FTS5-поиск по корпусу")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -806,6 +824,11 @@ def make_parser() -> argparse.ArgumentParser:
     access_parser.add_argument("--db", default=str(DEFAULT_DB))
     access_parser.add_argument("--used-finds", default=str(DEFAULT_USED_FINDS))
     access_parser.add_argument("--json", action="store_true")
+    guard_parser = subparsers.add_parser(
+        "hold-edition-index-lock",
+        help="Удерживать блокировку индекса до команды finish в stdin",
+    )
+    guard_parser.add_argument("--db", required=True)
     cleanup_parser = subparsers.add_parser(
         "prune-missing-files",
         help="Показать и явно удалить из SQLite записи отсутствующих файлов",
@@ -952,6 +975,9 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--output не должен перезаписывать исходный полный JSON")
     connection: sqlite3.Connection | None = None
     try:
+        if args.command == "hold-edition-index-lock":
+            hold_edition_index_lock(Path(args.db))
+            return 0
         if args.command == "research-findings":
             validate_research_output_path(args)
         if args.command == "prune-missing-files":
